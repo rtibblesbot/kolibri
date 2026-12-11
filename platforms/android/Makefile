@@ -243,8 +243,8 @@ smoke-test: maestro-install
 # WRITE_EXTERNAL_STORAGE (API 24-28) again; the grant fails on API 29+.
 .PHONY: smoke-test-with-retry
 smoke-test-with-retry: maestro-install
-	@attempt=0; \
-	until $(MAKE) smoke-test; do \
+	@set -x; attempt=0; \
+	until $(MAKE) smoke-test && [ "$$attempt" -ge 1 ]; do \
 		attempt=$$((attempt+1)); \
 		if [ "$$attempt" -ge 2 ]; then \
 			echo "Smoke test failed after $$attempt attempts"; \

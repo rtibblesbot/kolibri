@@ -2,7 +2,11 @@ import uuid
 
 from django.test import TestCase
 from morango.models.core import DeletedModels
+from morango.models.core import Store
+from morango.sync.controller import MorangoProfileController
 
+from kolibri.core.auth.constants.morango_sync import PROFILE_FACILITY_DATA
+from kolibri.core.auth.models import AdHocGroup
 from kolibri.core.auth.models import Classroom
 from kolibri.core.auth.models import Facility
 from kolibri.core.auth.models import FacilityUser
@@ -10,10 +14,15 @@ from kolibri.core.auth.models import LearnerGroup
 from kolibri.core.auth.models import Membership
 from kolibri.core.auth.test.helpers import provision_device
 from kolibri.core.auth.test.helpers import receive_single_user_sync
+from kolibri.core.auth.utils.users import set_adhoc_learners
 from kolibri.core.content.models import ContentRemovalRequest
 from kolibri.core.content.utils.content_request import incomplete_removals_queryset
 from kolibri.core.lessons.models import IndividualSyncableLesson
 from kolibri.core.lessons.models import Lesson
+from kolibri.core.lessons.models import LessonAssignment
+from kolibri.core.lessons.single_user_assignment_utils import (
+    update_individual_syncable_lessons_from_assignments,
+)
 
 
 class SingleUserLessonTestCase(TestCase):
@@ -122,3 +131,32 @@ class UpdateAssignmentsFromIndividualSyncableLessonsTestCase(SingleUserLessonTes
         self._sync_deletion(self._sync_assignment(self.learner, self.classroom))
 
         self.assertFalse(DeletedModels.objects.filter(id=self.lesson.id).exists())
+
+
+class UpdateIndividualSyncableLessonsFromAssignmentsTestCase(SingleUserLessonTestCase):
+    def test_readded_adhoc_learner_row_serializes_as_present(self):
+        learner = FacilityUser.objects.create(
+            username="learner", facility=self.facility
+        )
+        self.classroom.add_member(learner)
+        item = self.lesson
+
+        def assign():
+            set_adhoc_learners(item, [learner], LessonAssignment, "lesson", self.coach)
+            update_individual_syncable_lessons_from_assignments(learner.id)
+            MorangoProfileController(PROFILE_FACILITY_DATA).serialize_into_store()
+
+        assign()
+        row_id = IndividualSyncableLesson.objects.get(user=learner).id
+        set_adhoc_learners(item, [], LessonAssignment, "lesson", self.coach)
+        assign()
+
+        self.assertFalse(Store.objects.get(id=row_id).deleted)
+        self.assertEqual(
+            IndividualSyncableLesson.objects.get(id=row_id).collection_id,
+            AdHocGroup(
+                parent=self.classroom,
+                dataset_id=self.classroom.dataset_id,
+                _morango_source_id=item.id,
+            ).calculate_uuid(),
+        )

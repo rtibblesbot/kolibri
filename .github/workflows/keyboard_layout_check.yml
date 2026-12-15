@@ -1,0 +1,40 @@
+name: Keyboard layout check (temporary, #16092)
+on:
+  pull_request:
+    paths:
+      - .github/workflows/keyboard_layout_check.yml
+      - .github/keyboard_layout_check/**
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  layouts:
+    name: ${{ matrix.platform }} layouts
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runs-on: windows-latest
+          - platform: macos
+            runs-on: macos-15-intel
+          - platform: macos
+            runs-on: macos-15
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Record keydown events
+        run: python .github/keyboard_layout_check/${{ matrix.platform }}.py keyboard-layout-results
+      - name: Write summary
+        if: always()
+        shell: bash
+        run: cat keyboard-layout-results/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: keyboard-layout-results-${{ matrix.runs-on }}
+          path: keyboard-layout-results/

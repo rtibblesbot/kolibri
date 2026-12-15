@@ -154,6 +154,23 @@ def windows_display_language():
     return locale.windows_locale[lcid].replace("_", "-")
 
 
+def webview_browser_command_line():
+    # The browser process is the msedgewebview2.exe with no --type= switch.
+    query = (
+        "Get-CimInstance Win32_Process -Filter \"Name = 'msedgewebview2.exe'\" | "
+        "Where-Object { $_.CommandLine -like "
+        f"'*--remote-debugging-port={CDP_PORT}*' -and "
+        "$_.CommandLine -notlike '*--type=*' } | "
+        "Select-Object -ExpandProperty CommandLine"
+    )
+    return subprocess.run(
+        ["powershell", "-NoProfile", "-Command", query],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
 def first_language_tag(accept_language):
     return accept_language.split(",")[0].split(";")[0].strip()
 
@@ -176,6 +193,12 @@ def check_page(page):
     logger.info("Windows display language: %s", display_language)
     logger.info("navigator.language: %s", navigator_language)
     logger.info("navigator.languages: %s", page.evaluate("navigator.languages"))
+    command_line = webview_browser_command_line()
+    logger.info("msedgewebview2.exe browser command line: %s", command_line)
+    check(
+        f"--lang={expected}" in command_line.lower(),
+        f"WebView2 was not started with --lang={display_language}",
+    )
     check(
         navigator_language.lower() == expected,
         f"navigator.language {navigator_language!r} is not {display_language!r}",

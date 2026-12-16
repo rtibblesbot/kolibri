@@ -1,6 +1,9 @@
 name: Kolibri Build Assets for Pull Request
 on:
   pull_request:
+  push:
+    branches:
+      - verify-16168-*
 permissions:
   contents: read
 jobs:

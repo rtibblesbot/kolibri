@@ -28,6 +28,7 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.view.View;
 import android.view.WindowInsets;
+import android.webkit.ValueCallback;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -427,6 +428,33 @@ public class WebViewActivityTest {
     assertFalse(client.shouldOverrideUrlLoading(webView, requestFor(LAN_ORIGIN + DEVICE_PATH)));
     assertTrue(
         client.shouldOverrideUrlLoading(webView, requestFor("https://learningequality.org/")));
+  }
+
+  @Test
+  public void theReloadARestoreTriggersClearsBackHistory() {
+    serverComesUp();
+    controller.get().loadIfOriginChanged(SAME_ORIGIN_INITIALIZE_URL, PAGE_PATH);
+    reachAPage(FACILITY_URL);
+
+    // WebView 66 keeps the replaced entry, so the reload lands on a second one.
+    visitRoute(PAGE_URL);
+    reachAPage(PAGE_URL);
+
+    assertFalse(webView.canGoBack());
+    assertFalse(controller.get().getOnBackPressedDispatcher().hasEnabledCallbacks());
+  }
+
+  @Test
+  public void aRestoreTheRouterAlreadyReachedKeepsLaterBackHistory() {
+    serverComesUp();
+    controller.get().loadIfOriginChanged(SAME_ORIGIN_INITIALIZE_URL, PAGE_PATH);
+    reachAPage(FACILITY_URL);
+    shadowWebView.restoreCallback.onReceiveValue("false");
+
+    visitRoute(PAGE_URL);
+    reachAPage(DEVICE_URL);
+
+    assertTrue(webView.canGoBack());
   }
 
   /** A restore that outlives its load would yank a later navigation back to the fragment. */
@@ -1245,7 +1273,11 @@ public class WebViewActivityTest {
   /** The script a restore to {@code url} injects, guard and all. */
   private static String restoreScript(String url) {
     String quoted = JSONObject.quote(url);
-    return RESTORE_GUARD + quoted + ") location.replace(" + quoted + ");";
+    return RESTORE_GUARD
+        + quoted
+        + ") { location.replace("
+        + quoted
+        + "); location.reload(); } else { false }";
   }
 
   private void assertCovered() {

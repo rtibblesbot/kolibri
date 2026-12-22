@@ -1,0 +1,23 @@
+name: Verify desktop command
+on:
+  pull_request:
+  push:
+    branches: ["verify-16432-*"]
+permissions:
+  contents: read
+jobs:
+  whl:
+    uses: ./.github/workflows/build_whl.yml
+  exe:
+    needs: whl
+    uses: ./.github/workflows/platform-windows-app-build_exe.yml
+    with:
+      whl-file-name: ${{ needs.whl.outputs.whl-file-name }}
+  size:
+    needs: exe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.exe.outputs.exe-file-name }}
+      - run: ls -l

@@ -111,3 +111,4 @@ CREATE TABLE "content_channelmetadata" (
     "root_id" char(32) NOT NULL REFERENCES "content_contentnode" ("id") DEFERRABLE INITIALLY DEFERRED
 );
 CREATE INDEX "content_channelmetadata_root_id_ba963469" ON "content_channelmetadata" ("root_id");
+-- verification only

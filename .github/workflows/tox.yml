@@ -6,6 +6,7 @@ on:
       - 'release-v**'
   pull_request:
     branches:
+      - 'verify-16155-**'
       - develop
       - 'release-v**'
 concurrency:

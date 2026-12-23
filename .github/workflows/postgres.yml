@@ -1,5 +1,8 @@
 name: Postgres Versions Tests
 on:
+  pull_request:
+    branches:
+      - 'verify-16433-**'
   schedule:
     - cron: '0 18 * * 1'
 permissions:

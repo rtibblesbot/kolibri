@@ -7,11 +7,11 @@ Hooks for managing the display and viewing of content.
 
 import json
 from abc import abstractmethod
+from importlib.resources import files
 
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.utils.safestring import mark_safe
-from importlib_resources import files
 from le_utils.constants import file_formats
 from le_utils.constants import format_presets
 

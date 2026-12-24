@@ -1,0 +1,25 @@
+name: verify server hold
+on:
+  pull_request:
+  push:
+permissions:
+  contents: read
+jobs:
+  hold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        control: [branch, develop]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - if: matrix.control == 'develop'
+        run: git checkout 4490701ea2 -- platforms/debian/debian/control platforms/debian-server/debian/control
+      - run: pipx install uv
+      - run: uv run --no-project --with pytest --with packaging python -O -m pytest -v -rs
+        working-directory: platforms/debian
+        env:
+          PYTEST_ADDOPTS: tests/test_server_upgrade.py

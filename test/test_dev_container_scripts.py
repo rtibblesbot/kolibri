@@ -1,4 +1,5 @@
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -16,8 +17,12 @@ STUB = """#!/bin/sh
 echo "$(basename "$0") $*" >> "$STUB_LOG"
 if [ -n "$FAIL_ON" ]; then case "$*" in *"$FAIL_ON"*) exit 1 ;; esac; fi
 case "$*" in
-  *"configure setup"*) touch "$KOLIBRI_HOME/db.sqlite3" ;;
-  *importcontent*) echo content > "$KOLIBRI_HOME/content.txt" ;;
+  *"configure setup"*) [ -n "$KOLIBRI_DATABASE_ENGINE" ] || touch "$KOLIBRI_HOME/db.sqlite3" ;;
+  *importcontent*)
+    mkdir -p "$KOLIBRI_HOME/content"
+    echo "content ${KOLIBRI_DATABASE_ENGINE:-sqlite}" > "$KOLIBRI_HOME/content/video.mp4" ;;
+  *provisiondevice*) [ -z "$KOLIBRI_DATABASE_ENGINE" ] || touch "$STUB_LOG.provisioned" ;;
+  *is_provisioned*) [ -e "$STUB_LOG.provisioned" ] ;;
 esac
 """
 
@@ -97,8 +102,8 @@ def provisioning(calls):
 
 
 def wipe(home):
-    for entry in home.iterdir():
-        entry.unlink()
+    shutil.rmtree(str(home))
+    home.mkdir()
 
 
 def test_fresh_home_without_template_provisions_and_saves_template(rig):
@@ -115,7 +120,7 @@ def test_fresh_home_without_template_provisions_and_saves_template(rig):
     ]
     (template,) = templates(rig)
     assert (template / "db.sqlite3").exists()
-    assert (template / "content.txt").read_text() == "content\n"
+    assert (template / "content" / "video.mp4").read_text() == "content sqlite\n"
 
 
 def test_fresh_home_copies_recent_template_without_provisioning(rig):
@@ -125,7 +130,7 @@ def test_fresh_home_copies_recent_template_without_provisioning(rig):
     calls = run(rig)
 
     assert provisioning(calls) == []
-    assert (rig["home"] / "content.txt").read_text() == "content\n"
+    assert (rig["home"] / "content" / "video.mp4").read_text() == "content sqlite\n"
 
 
 def test_template_older_than_seven_days_is_reprovisioned(rig):
@@ -163,7 +168,7 @@ def test_failed_provisioning_is_retried_on_the_next_start(rig):
     calls = run(rig)
 
     assert len(provisioning(calls)) == 4
-    assert (rig["home"] / "content.txt").read_text() == "content\n"
+    assert (rig["home"] / "content" / "video.mp4").read_text() == "content sqlite\n"
 
 
 def test_template_from_an_edited_migration_is_not_used(rig):
@@ -189,7 +194,7 @@ def test_interrupted_template_copy_is_retried_on_the_next_start(rig):
 
     run(rig)
 
-    assert (rig["home"] / "content.txt").read_text() == "content\n"
+    assert (rig["home"] / "content" / "video.mp4").read_text() == "content sqlite\n"
 
 
 def test_provisioned_home_migrates_without_copy_or_provision(rig):
@@ -219,6 +224,48 @@ def test_entrypoint_execs_the_command(rig):
     calls = run(rig, args=("pnpm", "run", "devserver"))
 
     assert calls[-1] == "pnpm run devserver"
+
+
+SERVER = {"KOLIBRI_DATABASE_ENGINE": "postgres", "KOLIBRI_DATABASE_NAME": "default"}
+
+
+def test_postgres_gets_the_template_content_and_its_own_provisioning(rig):
+    run(rig)
+    wipe(rig["home"])
+
+    calls = run(rig, extra_env=SERVER)
+
+    assert not (rig["home"] / "db.sqlite3").exists()
+    assert (rig["home"] / "content" / "video.mp4").exists()
+    assert [call.split()[2] for call in provisioning(calls)] == [
+        "provisiondevice",
+        "generateuserdata",
+    ]
+    assert any(f"scanforcontent --channels {QA_CHANNEL}" in call for call in calls)
+
+
+def test_template_built_for_postgres_is_a_sqlite_home(rig):
+    run(rig, extra_env=SERVER)
+
+    (template,) = templates(rig)
+    assert (template / "db.sqlite3").exists()
+    assert (template / "content" / "video.mp4").read_text() == "content sqlite\n"
+
+
+def test_reset_postgres_is_provisioned_again_over_a_provisioned_home(rig):
+    run(rig, extra_env=SERVER)
+    assert provisioning(run(rig, extra_env=SERVER)) == []
+    (rig["log"].parent / "log.provisioned").unlink()
+
+    calls = run(rig, extra_env=SERVER)
+
+    assert [call.split()[2] for call in provisioning(calls)] == [
+        "provisiondevice",
+        "generateuserdata",
+    ]
+    (cleared,) = [i for i, call in enumerate(calls) if "cache.clear()" in call]
+    (provisioned,) = [i for i, call in enumerate(calls) if "provisiondevice" in call]
+    assert cleared < provisioned
 
 
 def git(cwd, *args):

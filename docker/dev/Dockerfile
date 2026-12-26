@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
+
 FROM python:3.12-trixie
 
 RUN apt-get update && \
@@ -12,7 +14,7 @@ RUN mkdir -p /etc/apt/keyrings && \
   rm -rf /var/lib/apt/lists/* && \
   corepack enable
 
-COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
+COPY --from=uv /uv /uvx /usr/local/bin/
 
 ENV UV_PYTHON_DOWNLOADS=never UV_PYTHON_PREFERENCE=only-system
 

@@ -23,6 +23,8 @@ case "$*" in
     echo "content ${KOLIBRI_DATABASE_ENGINE:-sqlite}" > "$KOLIBRI_HOME/content/video.mp4" ;;
   *provisiondevice*) [ -z "$KOLIBRI_DATABASE_ENGINE" ] || touch "$STUB_LOG.provisioned" ;;
   *is_provisioned*) [ -e "$STUB_LOG.provisioned" ] ;;
+  *generateuserdata*) [ -z "$KOLIBRI_DATABASE_ENGINE" ] || touch "$STUB_LOG.classrooms" ;;
+  *Classroom*) [ -e "$STUB_LOG.classrooms" ] ;;
 esac
 """
 
@@ -85,20 +87,15 @@ def templates(rig):
     return [p for p in root.iterdir() if p.is_dir() and p.suffix != ".tmp"]
 
 
+PROVISIONING = ("provisiondevice", "importchannel", "importcontent", "generateuserdata")
+
+
 def provisioning(calls):
-    return [
-        call
-        for call in calls
-        if any(
-            command in call
-            for command in (
-                "provisiondevice",
-                "importchannel",
-                "importcontent",
-                "generateuserdata",
-            )
-        )
-    ]
+    return [call for call in calls if any(name in call for name in PROVISIONING)]
+
+
+def provisioning_names(calls):
+    return [name for call in calls for name in PROVISIONING if name in call]
 
 
 def wipe(home):
@@ -237,7 +234,7 @@ def test_postgres_gets_the_template_content_and_its_own_provisioning(rig):
 
     assert not (rig["home"] / "db.sqlite3").exists()
     assert (rig["home"] / "content" / "video.mp4").exists()
-    assert [call.split()[2] for call in provisioning(calls)] == [
+    assert provisioning_names(calls) == [
         "provisiondevice",
         "generateuserdata",
     ]
@@ -256,16 +253,27 @@ def test_reset_postgres_is_provisioned_again_over_a_provisioned_home(rig):
     run(rig, extra_env=SERVER)
     assert provisioning(run(rig, extra_env=SERVER)) == []
     (rig["log"].parent / "log.provisioned").unlink()
+    (rig["log"].parent / "log.classrooms").unlink()
 
     calls = run(rig, extra_env=SERVER)
 
-    assert [call.split()[2] for call in provisioning(calls)] == [
+    assert provisioning_names(calls) == [
         "provisiondevice",
         "generateuserdata",
     ]
     (cleared,) = [i for i, call in enumerate(calls) if "cache.clear()" in call]
     (provisioned,) = [i for i, call in enumerate(calls) if "provisiondevice" in call]
     assert cleared < provisioned
+
+
+def test_fresh_home_on_a_kept_postgres_generates_no_second_qa_data(rig):
+    run(rig, extra_env=SERVER)
+    wipe(rig["home"])
+
+    calls = run(rig, extra_env=SERVER)
+
+    assert provisioning(calls) == []
+    assert (rig["home"] / "content" / "video.mp4").exists()
 
 
 def git(cwd, *args):

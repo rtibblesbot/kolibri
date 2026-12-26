@@ -63,3 +63,11 @@ updates:
           - "junit:junit"
           - "org.robolectric:*"
           - "org.mockito:mockito-core"
+  # Maintain base images for the dev container
+  - package-ecosystem: "docker"
+    directory: "/docker/dev"
+    schedule:
+      interval: "monthly"
+      time: "00:00"
+    cooldown:
+      default-days: 7

@@ -1,0 +1,18 @@
+name: Publish agent-containers targets
+on:
+  push:
+    branches: ["develop"]
+  workflow_dispatch:
+jobs:
+  publish:
+    strategy:
+      matrix:
+        target: [server, web]
+    uses: learningequality/agent-containers/.github/workflows/publish.yml@main
+    with:
+      target: ${{ matrix.target }}
+      paths: "package.json pnpm-lock.yaml pnpm-workspace.yaml pyproject.toml uv.lock .pre-commit-config.yaml docker/dev/*.sh"
+      tool-ref: main
+    permissions:
+      contents: read
+      packages: write

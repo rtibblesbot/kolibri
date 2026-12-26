@@ -1,0 +1,87 @@
+name: Verify 15972
+on:
+  pull_request:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  verify:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: web-browser
+            run: |
+              ac serve web | tee served
+              pip install --quiet 'playwright<2'
+              bash verify/modes.sh web || code=1
+              python verify/browser.py web || code=1
+              tail -60 .agent-containers/web/serve.log
+              exit ${code:-0}
+          - name: server-browser
+            run: |
+              ac serve server | tee served
+              pip install --quiet 'playwright<2'
+              bash verify/modes.sh server || code=1
+              python verify/browser.py server || code=1
+              tail -60 .agent-containers/server/serve.log
+              exit ${code:-0}
+          - name: template
+            run: bash verify/template.sh
+          - name: web-pytest
+            run: ac run web -- make test
+          - name: web-jest
+            run: ac run web -- pnpm test-jest
+          - name: server-pytest
+            run: ac run server -- make test
+          - name: new-dependencies
+            run: |
+              uv add --no-sync --dev cowsay
+              corepack enable
+              pnpm add --workspace-root --lockfile-only cowsay
+              git diff --stat
+              ac run web -- python -c "import cowsay; print('EVIDENCE PASS', cowsay.__file__)"
+              ac run web -- node -e "require('cowsay'); console.log('EVIDENCE PASS', require.resolve('cowsay'))"
+          - name: release-serve
+            run: |
+              git fetch --quiet https://github.com/learningequality/kolibri release-v0.20.x
+              git worktree add ../release FETCH_HEAD
+              cd ../release
+              ac serve web | tee served
+              curl --fail --silent --show-error --location --output /dev/null --write-out 'EVIDENCE %{http_code} %{url_effective}\n' "$(awk '$1 == 8000 { print $2 }' served)"
+              ac run web -- kolibri --version
+          - name: release-pytest
+            run: |
+              git fetch --quiet https://github.com/learningequality/kolibri release-v0.20.x
+              git worktree add ../release FETCH_HEAD
+              cd ../release
+              ac run web -- make test
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - run: bash verify/setup.sh
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}
+      - if: always()
+        run: |
+          df -h /
+          for c in $(docker ps --all --format '{{.Names}}'); do echo "== $c"; docker logs --tail 60 "$c" 2>&1; done
+  postgres:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: |
+          docker events --filter type=container --filter event=start --format 'EVIDENCE started {{.Actor.Attributes.name}}' > started &
+          pip install --quiet prek
+          make lint-changed-with-postgres BASE=HEAD
+          sleep 2; cat started; docker ps --all; docker volume ls
+          [ "$(wc -l < started)" = 1 ]

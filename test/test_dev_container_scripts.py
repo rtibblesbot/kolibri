@@ -276,6 +276,16 @@ def test_fresh_home_on_a_kept_postgres_generates_no_second_qa_data(rig):
     assert (rig["home"] / "content" / "video.mp4").exists()
 
 
+def test_gcs_bucket_is_created_before_kolibri_runs(rig):
+    calls = run(rig, extra_env={"KOLIBRI_STORAGE_BACKEND": "gcs"})
+
+    (bucket,) = [i for i, call in enumerate(calls) if "create_bucket" in call]
+    assert calls[bucket].startswith("python -c")
+    assert bucket < min(
+        i for i, call in enumerate(calls) if call.startswith("kolibri ")
+    )
+
+
 def git(cwd, *args):
     subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
